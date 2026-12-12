@@ -1,0 +1,18 @@
+{
+  "name": "sammys-game-v3",
+  "private": true,
+  "version": "3.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build && mv dist/index.html dist/sammygame.html",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3",
+    "vite": "^8.0.1",
+    "vite-plugin-singlefile": "^2.0.3",
+    "vitest": "^4.0.8"
+  }
+}
