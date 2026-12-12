@@ -2,6 +2,7 @@
 // Aim with the mouse, click to shoot skulls flying out of the tunnel.
 // Empty clip → math reload (game pauses). 8 solved reloads wakes the boss.
 
+import { Tarantula, tunnel } from './tarantula.ts'
 import { audio } from '../core/audio.ts'
 import { randInt, randRange } from '../core/rng.ts'
 import { H, W } from '../core/stage.ts'
@@ -56,9 +57,13 @@ export class CanyonLevel implements Level {
   name = 'Skull Shooter'
   bias: Level['bias'] = ['mult', 'div']
   aim = true
-  intro = 'Aim with the mouse. Space or click to fire!\nEmpty blaster? Solve to reload.'
+  intro = 'Aim at skulls and red tarantulas. Space or click to fire!\nEmpty blaster? Solve to reload.'
 
   private api!: LevelApi
+  private spiders: Tarantula[] = []
+  private nextWall = 0
+  private spawnIn = 0
+  private backdrop?: HTMLCanvasElement
   private skulls: Skull[] = []
   private chests: Chest[] = []
   private hearts: HeartDrop[] = []
@@ -133,6 +138,15 @@ export class CanyonLevel implements Level {
       }
       return
     }
+    for (const spider of this.spiders) {
+      if (!spider.hit(x, y)) continue
+      this.spiders.splice(this.spiders.indexOf(spider), 1)
+      this.api.addScore(25)
+      audio.play('explode')
+      burst(this.particles, x, y, '#ff372e')
+      if (this.bullets === 0) void this.reload()
+      return
+    }
     const sorted = [...this.skulls].sort((a, b) => a.z - b.z)
     for (const skull of sorted) {
       const s = this.screenOf(skull.x, skull.y, skull.z)
@@ -157,6 +171,7 @@ export class CanyonLevel implements Level {
       this.reloadsSolved++
       this.api.setProgress(`${this.reloadsSolved}/${RELOADS_TO_BOSS} reloads`)
       if (this.reloadsSolved >= RELOADS_TO_BOSS) {
+        this.spiders = []
         this.boss = new Boss(14)
         audio.play('boss')
         this.api.banner('☠️ SKULL KING AWAKENS! ☠️', 2000)
@@ -178,7 +193,19 @@ export class CanyonLevel implements Level {
     this.flash = Math.max(0, this.flash - dt)
 
     if (!this.boss && !this.bossDefeated) {
-      const spawnProb = 1 - Math.exp(-0.65 * speed * dt)
+      this.spawnIn -= dt * speed
+      if (this.spawnIn <= 0) {
+        const lane = (this.nextWall % 2 ? 50 : -106) * (this.nextWall < 2 ? 1 : -1)
+        this.spiders.push(new Tarantula(this.nextWall, lane + randRange(-36, 36)))
+        this.nextWall = (this.nextWall + 1) % 4
+        this.spawnIn += 2
+      }
+      this.spiders = this.spiders.filter(spider => {
+        if (!spider.advance(dt * speed)) return true
+        this.api.damage(10)
+        return false
+      })
+      const spawnProb = 1 - Math.exp(-0.48 * speed * dt)
       if (Math.random() < spawnProb) {
         this.skulls.push({
           x: (Math.random() - 0.5) * 200,
@@ -232,39 +259,8 @@ export class CanyonLevel implements Level {
 
   draw() {
     const ctx = this.api.ctx
-    // background: dark green canyon gradient + wireframe tunnel
-    const gradient = ctx.createLinearGradient(0, 0, 0, H)
-    gradient.addColorStop(0, '#000000')
-    gradient.addColorStop(0.5, '#001a00')
-    gradient.addColorStop(1, '#003300')
-    ctx.fillStyle = gradient
-    ctx.fillRect(0, 0, W, H)
-
-    ctx.save()
-    ctx.strokeStyle = '#004400'
-    ctx.lineWidth = 2
-    ctx.shadowColor = '#00ff00'
-    ctx.shadowBlur = 4
-    for (let i = 0; i <= 10; i++) {
-      const lx = (i / 10) * VP.x
-      ctx.beginPath(); ctx.moveTo(lx, H); ctx.lineTo(VP.x, VP.y); ctx.stroke()
-      ctx.beginPath(); ctx.moveTo(lx, 0); ctx.lineTo(VP.x, VP.y); ctx.stroke()
-      const rx = VP.x + (i / 10) * (W - VP.x)
-      ctx.beginPath(); ctx.moveTo(rx, H); ctx.lineTo(VP.x, VP.y); ctx.stroke()
-      ctx.beginPath(); ctx.moveTo(rx, 0); ctx.lineTo(VP.x, VP.y); ctx.stroke()
-    }
-    for (let i = 1; i <= 8; i++) {
-      const f = i / 8
-      ctx.strokeRect(VP.x - VP.x * f, VP.y - VP.y * f, (W - VP.x) * f + VP.x * f, (H - VP.y) * f + VP.y * f)
-    }
-    ctx.restore()
-
-    // depth fog pulse
-    const fog = ctx.createRadialGradient(VP.x, VP.y, 0, VP.x, VP.y, W * 0.7)
-    fog.addColorStop(0, `rgba(0,255,0,${0.08 + Math.sin(this.time) * 0.02})`)
-    fog.addColorStop(1, 'rgba(0,0,0,0)')
-    ctx.fillStyle = fog
-    ctx.fillRect(0, 0, W, H)
+    this.backdrop ??= tunnel()
+    ctx.drawImage(this.backdrop, 0, 0)
 
     // far-to-near
     const drawables = [
@@ -276,6 +272,7 @@ export class CanyonLevel implements Level {
       else this.drawChest(ctx, d.obj as Chest)
     }
 
+    for (let i = this.spiders.length - 1; i >= 0; i--) this.spiders[i].draw(ctx)
     for (const heart of this.hearts) this.drawHeart(ctx, heart.x, heart.y)
     if (this.boss) this.drawBoss(ctx)
     drawParticles(ctx, this.particles)

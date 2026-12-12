@@ -70,3 +70,51 @@ describe('action controls', () => {
     expect(f.complete).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('wall tarantulas', () => {
+  function round() {
+    const { api, f } = setup()
+    const level = new CanyonLevel()
+    level.init(api)
+    Object.assign(f, { health: () => 100 })
+    const tick = (n: number) => {
+      for (let i = 0; i < n; i++) {
+        level.update(1 / 60)
+        level['skulls'] = []
+      }
+    }
+    return { level, f, tick }
+  }
+  it('plants feet, advances outward on all surfaces and takes damage once per escape', () => {
+    const { level, f, tick } = round()
+    tick(361)
+    expect(level['spiders'].map(s => s.wall)).toEqual([0, 1, 2, 3])
+    for (const s of level['spiders']) {
+      const start = s.project(0, 0)
+      const foot = s.project(...s.leg(-1, 0)[3])
+      s.advance(.05)
+      const end = s.project(0, 0)
+      const after = s.project(...s.leg(-1, 0)[3])
+      expect(after[0]).toBeCloseTo(foot[0])
+      expect(after[1]).toBeCloseTo(foot[1])
+      const axis = s.wall % 2 ? 0 : 1
+      expect((end[axis] - start[axis]) * (s.wall < 2 ? 1 : -1)).toBeGreaterThan(0)
+    }
+    tick(120)
+    expect(f.damage).toHaveBeenCalledExactlyOnceWith(10)
+  })
+  it('hits legs and bodies with Space, ignores a miss and reloads on shot eight', () => {
+    const { level, f, tick } = round()
+    tick(250)
+    for (let i = 0; i < 6; i++) level.fire()
+    expect(level['spiders']).toHaveLength(3)
+    const [a, b] = level['spiders']
+    for (const [x, y] of [a.project(...a.leg(1, 2)[3]), b.project(0, 16, b.lift)]) {
+      Object.assign(f.stage.pointer, { x, y })
+      level.fire()
+    }
+    expect(f.addScore).toHaveBeenCalledTimes(2)
+    expect(level['spiders']).toHaveLength(1)
+    expect(f.ask).toHaveBeenCalledTimes(1)
+  })
+})

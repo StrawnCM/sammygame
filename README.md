@@ -4,7 +4,7 @@ Open **sammygame.html** in a desktop browser. It runs offline without an account
 
 | Round | Controls | Goal |
 | --- | --- | --- |
-| 1 · Skull Shooter | Aim with the mouse | Fire with Space or click skulls and solve short problems to reload. |
+| 1 · Skull Shooter | Aim with the mouse | Fire with Space or click to hit skulls and red tarantulas on all four tunnel surfaces. Solve short problems to reload. |
 | 2 · Asteroid Dodge | WASD or arrows | Dodge or blast rocks, repair shields and fly through bonus gates. |
 | 3 · Neon Highway | Left/right, A/D or click | Dodge or clear red cars with Space and collect gold. When traffic clears, choose the answer lane before the countdown ends. Clear six gates. |
 | 4 · Ghost Maze | WASD or arrows | Fire a pulse to briefly stun nearby ghosts. Eat the matching answer and escape the ghosts. |
