@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-Level Defense Game</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Courier New', monospace;
+            background: #000;
+            color: #fff;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        #gameContainer {
+            position: relative;
+            width: 800px;
+            height: 600px;
+            border: 3px solid currentColor;
+            background: radial-gradient(circle at center, rgba(255,255,255,0.05) 0%, transparent 70%);
+            transition: border-color 0.5s, box-shadow 0.5s;
+        }
+
+        /* Level color themes */
+        .level-1 {
+            border-color: #ff6b00;
+            box-shadow: 0 0 50px #ff6b00, inset 0 0 30px rgba(255,107,0,0.3);
+        }
+
+        .level-2 {
+            border-color: #b300ff;
+            box-shadow: 0 0 50px #b300ff, inset 0 0 30px rgba(179,0,255,0.3);
+        }
+
+        .level-3 {
+            border-color: #ff0040;
+            box-shadow: 0 0 50px #ff0040, inset 0 0 30px rgba(255,0,64,0.3);
+        }
+
+        .level-4 {
+            border-color: #00ff41;
+            box-shadow: 0 0 50px #00ff41, inset 0 0 30px rgba(0,255,65,0.3);
+        }
+
+        #canvas {
+            display: block;
+            image-rendering: crisp-edges;
+        }
+
+        #ui {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            right: 10px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 20px;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+            pointer-events: none;
+        }
+
+        .ui-element {
+            padding: 10px;
+            background: rgba(0,0,0,0.7);
+            border-radius: 5px;
+            border: 2px solid currentColor;
+            transition: all 0.3s;
+        }
+
+        #startScreen, #gameOverScreen, #levelCompleteScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(0,0,0,0.9);
+            z-index: 10;
+        }
+
+        h1 {
+            font-size: 48px;
+            margin-bottom: 20px;
+            text-transform: uppercase;
+            letter-spacing: 3px;
+            animation: glow 2s ease-in-out infinite;
+        }
+
+        @keyframes glow {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        button {
+            padding: 15px 40px;
+            font-size: 24px;
+            font-family: inherit;
+            background: transparent;
+            color: inherit;
+            border: 3px solid currentColor;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            transition: all 0.3s;
+            margin: 10px;
+        }
+
+        button:hover {
+            transform: scale(1.1);
+            box-shadow: 0 0 20px currentColor;
+            background: currentColor;
+            color: #000;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        #instructions {
+            text-align: center;
+            margin: 20px;
+            line-height: 1.5;
+        }
+
+        .level-indicator {
+            font-size: 32px;
+            margin: 20px;
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer" class="level-1">
+        <canvas id="canvas" width="800" height="600"></canvas>
+        
+        <div id="ui">
+            <div class="ui-element">Score: <span id="score">0</span></div>
+            <div class="ui-element">Level: <span id="level">1</span></div>
+            <div class="ui-element">Health: <span id="health">100</span></div>
+        </div>
+
+        <div id="startScreen">
+            <h1 style="color: #ff6b00;">Neon Defense</h1>
+            <div id="instructions">
+                <p>🎮 Use ARROW KEYS or WASD to move</p>
+                <p>🔫 Press SPACE to shoot</p>
+                <p>👻 Defeat all enemies to advance!</p>
+            </div>
+            <button onclick="startGame()">Start Game</button>
+        </div>
+
+        <div id="levelCompleteScreen" class="hidden">
+            <h1>Level Complete!</h1>
+            <div class="level-indicator">🌟</div>
+            <p id="levelScore"></p>
+            <button onclick="nextLevel()">Next Level</button>
+        </div>
+
+        <div id="gameOverScreen" class="hidden">
+            <h1>Game Over</h1>
+            <p id="finalScore"></p>
+            <button onclick="restartGame()">Try Again</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const gameContainer = document.getElementById('gameContainer');
+
+        // Game state
+        let gameRunning = false;
+        let currentLevel = 1;
+        let score = 0;
+        let health = 100;
+        let enemies = [];
+        let bullets = [];
+        let particles = [];
+        let keys = {};
+
+        // Level configurations
+        const levelConfigs = {
+            1: {
+                color: '#ff6b00',
+                enemyType: 'ghost',
+                enemyCount: 8,
+                enemySpeed: 1,
+                enemyHealth: 1
+            },
+            2: {
+                color: '#b300ff',
+                enemyType: 'bat',
+                enemyCount: 12,
+                enemySpeed: 1.5,
+                enemyHealth: 2
+            },
+            3: {
+                color: '#ff0040',
+                enemyType: 'demon',
+                enemyCount: 10,
+                enemySpeed: 1.2,
+                enemyHealth: 3
+            },
+            4: {
+                color: '#00ff41',
+                enemyType: 'skull',
+                enemyCount: 15,
+                enemySpeed: 2,
+                enemyHealth: 2
+            }
+        };
+
+        // Player
+        const player = {
+            x: 400,
+            y: 500,
+            width: 40,
+            height: 40,
+            speed: 5,
+            shootCooldown: 0
+        };
+
+        // Enemy class
+        class Enemy {
+            constructor(type, x, y) {
+                this.type = type;
+                this.x = x;
+                this.y = y;
+                this.width = 40;
+                this.height = 40;
+                this.speed = levelConfigs[currentLevel].enemySpeed;
+                this.health = levelConfigs[currentLevel].enemyHealth;
+                this.maxHealth = this.health;
+                this.animFrame = 0;
+                this.direction = Math.random() * Math.PI * 2;
+                this.moveTimer = 0;
+            }
+
+            update() {
+                this.animFrame += 0.1;
+                this.moveTimer++;
+
+                // Change direction occasionally
+                if (this.moveTimer > 60 + Math.random() * 60) {
+                    this.direction = Math.atan2(player.y - this.y, player.x - this.x) + (Math.random() - 0.5);
+                    this.moveTimer = 0;
+                }
+
+                // Move enemy
+                this.x += Math.cos(this.direction) * this.speed;
+                this.y += Math.sin(this.direction) * this.speed * 0.5;
+
+                // Keep in bounds
+                this.x = Math.max(20, Math.min(780, this.x));
+                this.y = Math.max(20, Math.min(400, this.y));
+
+                // Sine wave movement for flying enemies
+                if (this.type === 'ghost' || this.type === 'bat') {
+                    this.y += Math.sin(this.animFrame * 2) * 0.5;
+                }
+            }
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                
+                // Draw health bar
+                if (this.health < this.maxHealth) {
+                    ctx.fillStyle = 'red';
+                    ctx.fillRect(-20, -30, 40, 4);
+                    ctx.fillStyle = 'lime';
+                    ctx.fillRect(-20, -30, 40 * (this.health / this.maxHealth), 4);
+                }
+
+                ctx.fillStyle = levelConfigs[currentLevel].color;
+                ctx.strokeStyle = levelConfigs[currentLevel].color;
+                ctx.lineWidth = 2;
+
+                switch(this.type) {
+                    case 'ghost':
+                        // Draw ghost
+                        ctx.beginPath();
+                        ctx.arc(0, -5, 15, Math.PI, 0, true);
+                        ctx.lineTo(15, 10);
+                        for(let i = 0; i < 3; i++) {
+                            ctx.lineTo(10 - i * 10, 15 + Math.sin(this.animFrame + i) * 3);
+                            ctx.lineTo(5 - i * 10, 10);
+                        }
+                        ctx.lineTo(-15, 10);
+                        ctx.closePath();
+                        ctx.fill();
+                        ctx.stroke();
+                        
+                        // Eyes
+                        ctx.fillStyle = '#000';
+                        ctx.beginPath();
+                        ctx.arc(-5, -5, 3, 0, Math.PI * 2);
+                        ctx.arc(5, -5, 3, 0, Math.PI * 2);
+                        ctx.fill();
+                        break;
+
+                    case 'bat':
+                        // Draw bat
+                        ctx.beginPath();
+                        // Body
+                        ctx.ellipse(0, 0, 8, 12, 0, 0, Math.PI * 2);
+                        ctx.fill();
+                        
+                        // Wings
+                        ctx.beginPath();
+                        let wingSpread = Math.sin(this.animFrame * 4) * 5;
+                        // Left wing
+                        ctx.moveTo(-8, 0);
+                        ctx.quadraticCurveTo(-20 - wingSpread, -5, -25 - wingSpread, 5);
+                        ctx.lineTo(-20 - wingSpread, 8);
+                        ctx.quadraticCurveTo(-15 - wingSpread, 5, -8, 5);
+                        // Right wing
+                        ctx.moveTo(8, 0);
+                        ctx.quadraticCurveTo(20 + wingSpread, -5, 25 + wingSpread, 5);
+                        ctx.lineTo(20 + wingSpread, 8);
+                        ctx.quadraticCurveTo(15 + wingSpread, 5, 8, 5);
+                        ctx.fill();
+                        ctx.stroke();
+                        
+                        // Eyes
+                        ctx.fillStyle = '#fff';
+                        ctx.beginPath();
+                        ctx.arc(-3, -2, 2, 0, Math.PI * 2);
+                        ctx.arc(3, -2, 2, 0, Math.PI * 2);
+                        ctx.fill();
+                        break;
+
+                    case 'demon':
+                        // Draw demon/imp
+                        ctx.beginPath();
+                        // Body
+                        ctx.arc(0, 0, 15, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.stroke();
+                        
+                        // Horns
+                        ctx.beginPath();
+                        ctx.moveTo(-10, -10);
+                        ctx.lineTo(-15, -20);
+                        ctx.moveTo(10, -10);
+                        ctx.lineTo(15, -20);
+                        ctx.stroke();
+                        
+                        // Eyes
+                        ctx.fillStyle = '#fff';
+                        ctx.beginPath();
+                        ctx.arc(-5, -2, 3, 0, Math.PI * 2);
+                        ctx.arc(5, -2, 3, 0, Math.PI * 2);
+                        ctx.fill();
+                        
+                        // Evil grin
+                        ctx.strokeStyle = '#000';
+                        ctx.beginPath();
+                        ctx.arc(0, 3, 8, 0, Math.PI);
+                        ctx.stroke();
+                        break;
+
+                    case 'skull':
+                        // Draw skull
+                        ctx.beginPath();
+                        // Skull shape
+                        ctx.arc(0, -5, 15, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.stroke();
+                        
+                        // Jaw
+                        ctx.fillStyle = levelConfigs[currentLevel].color;
+                        ctx.fillRect(-10, 5, 20, 10);
+                        ctx.strokeRect(-10, 5, 20, 10);
+                        
+                        // Eye sockets
+                        ctx.fillStyle = '#000';
+                        ctx.beginPath();
+                        ctx.arc(-6, -5, 5, 0, Math.PI * 2);
+                        ctx.arc(6, -5, 5, 0, Math.PI * 2);
+                        ctx.fill();
+                        
+                        // Glowing eyes
+                        ctx.fillStyle = '#f00';
+                        ctx.beginPath();
+                        ctx.arc(-6 + Math.sin(this.animFrame) * 2, -5, 2, 0, Math.PI * 2);
+                        ctx.arc(6 + Math.sin(this.animFrame) * 2, -5, 2, 0, Math.PI * 2);
+                        ctx.fill();
+                        
+                        // Teeth
+                        ctx.strokeStyle = '#000';
+                        ctx.lineWidth = 1;
+                        for(let i = 0; i < 4; i++) {
+                            ctx.beginPath();
+                            ctx.moveTo(-8 + i * 5, 7);
+                            ctx.lineTo(-8 + i * 5, 12);
+                            ctx.stroke();
+                        }
+                        break;
+                }
+                
+                ctx.restore();
+            }
+
+            takeDamage() {
+                this.health--;
+                // Create hit particles
+                for(let i = 0; i < 5; i++) {
+                    particles.push(new Particle(this.x, this.y, levelConfigs[currentLevel].color));
+                }
+                
+                if (this.health <= 0) {
+                    score += 100 * currentLevel;
+                    updateUI();
+                    // Create death particles
+                    for(let i = 0; i < 10; i++) {
+                        particles.push(new Particle(this.x, this.y, levelConfigs[currentLevel].color));
+                    }
+                    return true;
+                }
+                return false;
+            }
+        }
+
+        // Bullet class
+        class Bullet {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.speed = 10;
+                this.radius = 5;
+            }
+
+            update() {
+                this.y -= this.speed;
+                return this.y < -10;
+            }
+
+            draw() {
+                ctx.fillStyle = '#fff';
+                ctx.shadowColor = levelConfigs[currentLevel].color;
+                ctx.shadowBlur = 10;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+        }
+
+        // Particle class
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.vx = (Math.random() - 0.5) * 8;
+                this.vy = (Math.random() - 0.5) * 8;
+                this.color = color;
+                this.life = 1;
+                this.decay = 0.02;
+                this.size = Math.random() * 5 + 2;
+            }
+
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.vy += 0.2;
+                this.life -= this.decay;
+                return this.life <= 0;
+            }
+
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = this.life;
+                ctx.fillStyle = this.color;
+                ctx.shadowColor = this.color;
+                ctx.shadowBlur = 10;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size * this.life, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        // Input handling
+        document.addEventListener('keydown', (e) => {
+            keys[e.key.toLowerCase()] = true;
+        });
+
+        document.addEventListener('keyup', (e) => {
+            keys[e.key.toLowerCase()] = false;
+        });
+
+        // Game functions
+        function startGame() {
+            document.getElementById('startScreen').classList.add('hidden');
+            gameRunning = true;
+            currentLevel = 1;
+            score = 0;
+            health = 100;
+            initLevel();
+            gameLoop();
+        }
+
+        function initLevel() {
+            enemies = [];
+            bullets = [];
+            particles = [];
+            player.x = 400;
+            player.y = 500;
+            
+            // Update UI color
+            gameContainer.className = `level-${currentLevel}`;
+            document.querySelectorAll('.ui-element').forEach(el => {
+                el.style.borderColor = levelConfigs[currentLevel].color;
+                el.style.color = levelConfigs[currentLevel].color;
+            });
+            
+            // Spawn enemies
+            const config = levelConfigs[currentLevel];
+            for(let i = 0; i < config.enemyCount; i++) {
+                const x = 100 + (i % 6) * 100 + Math.random() * 50;
+                const y = 50 + Math.floor(i / 6) * 80 + Math.random() * 30;
+                enemies.push(new Enemy(config.enemyType, x, y));
+            }
+            
+            updateUI();
+        }
+
+        function updateUI() {
+            document.getElementById('score').textContent = score;
+            document.getElementById('level').textContent = currentLevel;
+            document.getElementById('health').textContent = health;
+        }
+
+        function nextLevel() {
+            document.getElementById('levelCompleteScreen').classList.add('hidden');
+            currentLevel++;
+            
+            if (currentLevel > 4) {
+                // Game won!
+                document.getElementById('gameOverScreen').classList.remove('hidden');
+                document.getElementById('finalScore').textContent = `Victory! Final Score: ${score}`;
+                gameRunning = false;
+            } else {
+                health = Math.min(100, health + 20); // Restore some health
+                initLevel();
+            }
+        }
+
+        function restartGame() {
+            document.getElementById('gameOverScreen').classList.add('hidden');
+            startGame();
+        }
+
+        function gameLoop() {
+            if (!gameRunning) return;
+
+            // Clear canvas
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Handle input
+            if (keys['arrowleft'] || keys['a']) player.x = Math.max(20, player.x - player.speed);
+            if (keys['arrowright'] || keys['d']) player.x = Math.min(780, player.x + player.speed);
+            if (keys['arrowup'] || keys['w']) player.y = Math.max(400, player.y - player.speed);
+            if (keys['arrowdown'] || keys['s']) player.y = Math.min(560, player.y + player.speed);
+
+            // Shooting
+            if (keys[' '] && player.shootCooldown <= 0) {
+                bullets.push(new Bullet(player.x, player.y));
+                player.shootCooldown = 15;
+            }
+            if (player.shootCooldown > 0) player.shootCooldown--;
+
+            // Update and draw bullets
+            bullets = bullets.filter(bullet => {
+                if (bullet.update()) return false;
+                bullet.draw();
+                
+                // Check collision with enemies
+                for(let i = enemies.length - 1; i >= 0; i--) {
+                    const enemy = enemies[i];
+                    const dist = Math.hypot(bullet.x - enemy.x, bullet.y - enemy.y);
+                    if (dist < 25) {
+                        if (enemy.takeDamage()) {
+                            enemies.splice(i, 1);
+                        }
+                        return false;
+                    }
+                }
+                return true;
+            });
+
+            // Update and draw enemies
+            enemies.forEach(enemy => {
+                enemy.update();
+                enemy.draw();
+                
+                // Check collision with player
+                const dist = Math.hypot(enemy.x - player.x, enemy.y - player.y);
+                if (dist < 35) {
+                    health -= 1;
+                    updateUI();
+                    
+                    // Knockback
+                    const angle = Math.atan2(player.y - enemy.y, player.x - enemy.x);
+                    enemy.x -= Math.cos(angle) * 10;
+                    enemy.y -= Math.sin(angle) * 10;
+                    
+                    // Damage particles
+                    for(let i = 0; i < 3; i++) {
+                        particles.push(new Particle(player.x, player.y, '#ff0000'));
+                    }
+                    
+                    if (health <= 0) {
+                        gameRunning = false;
+                        document.getElementById('gameOverScreen').classList.remove('hidden');
+                        document.getElementById('finalScore').textContent = `Final Score: ${score}`;
+                    }
+                }
+            });
+
+            // Update and draw particles
+            particles = particles.filter(particle => {
+                if (particle.update()) return false;
+                particle.draw();
+                return true;
+            });
+
+            // Draw player
+            ctx.save();
+            ctx.translate(player.x, player.y);
+            ctx.fillStyle = '#fff';
+            ctx.strokeStyle = levelConfigs[currentLevel].color;
+            ctx.lineWidth = 3;
+            
+            // Player ship
+            ctx.beginPath();
+            ctx.moveTo(0, -20);
+            ctx.lineTo(-15, 15);
+            ctx.lineTo(0, 5);
+            ctx.lineTo(15, 15);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            
+            // Cockpit
+            ctx.fillStyle = levelConfigs[currentLevel].color;
+            ctx.beginPath();
+            ctx.arc(0, -5, 5, 0, Math.PI * 2);
+            ctx.fill();
+            
+            ctx.restore();
+
+            // Check level complete
+            if (enemies.length === 0 && gameRunning) {
+                gameRunning = false;
+                document.getElementById('levelCompleteScreen').classList.remove('hidden');
+                document.getElementById('levelScore').textContent = `Score: ${score}`;
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+    </script>
+</body>
+</html>
