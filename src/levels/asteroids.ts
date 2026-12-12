@@ -2,6 +2,7 @@
 // WASD/arrows to fly. Hitting a rock cracks your shield: solve to repair it.
 // Fly through warp gates for bonus problems worth coins and a distance jump.
 
+import { Pulses } from './pulses.ts'
 import { audio } from '../core/audio.ts'
 import { clamp, randInt, randRange } from '../core/rng.ts'
 import { H, W } from '../core/stage.ts'
@@ -46,13 +47,17 @@ export class AsteroidsLevel implements Level {
   name = 'Asteroid Dodge'
   bias: Level['bias'] = ['dec', 'placevalue']
   aim = false
-  intro = 'WASD to fly — dodge the rocks!\nWarp gates = bonus coins.'
+  intro = 'WASD to dodge. Space to blast rocks!\nWarp gates = bonus coins.'
 
   private api!: LevelApi
   private ship = { x: W / 2, y: H - 90 }
   private shield = 2
   private shieldMax = 2
   private invuln = 0
+  private pulses = new Pulses()
+  fire() {
+    if (!this.done && !this.asking) this.pulses.fire(this.ship.x, this.ship.y - 18)
+  }
   private rocks: Rock[] = []
   private gates: Gate[] = []
   private coins: Coin[] = []
@@ -157,10 +162,17 @@ export class AsteroidsLevel implements Level {
       this.gates.push({ x: randInt(120, W - 120), y: -40, vy: 95, width: 110 })
     }
 
+    this.pulses.step(dt)
     this.rocks = this.rocks.filter((rock) => {
       rock.y += rock.vy * speed * dt
       rock.x += rock.vx * speed * dt
       rock.angle += rock.spin * dt
+      if (this.pulses.hit(rock.x, rock.y, rock.radius)) {
+        burst(this.particles, rock.x, rock.y, '#ffb347')
+        audio.play('hit')
+        this.api.addScore(10)
+        return false
+      }
       if (rock.y > H + 70) return false
       if (this.invuln <= 0 && Math.hypot(rock.x - this.ship.x, rock.y - this.ship.y) < rock.radius + 14) {
         burst(this.particles, this.ship.x, this.ship.y, '#ff7755', 20, 200)
@@ -228,6 +240,7 @@ export class AsteroidsLevel implements Level {
     for (const gate of this.gates) this.drawGate(ctx, gate)
     for (const rock of this.rocks) this.drawRock(ctx, rock)
     for (const coin of this.coins) this.drawCoin(ctx, coin)
+    this.pulses.draw(ctx)
     this.drawShip(ctx)
     drawParticles(ctx, this.particles)
 

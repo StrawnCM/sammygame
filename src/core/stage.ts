@@ -50,7 +50,8 @@ export class Stage {
     window.addEventListener('keydown', (e) => {
       // don't steal keys while the player types an answer
       const target = e.target as HTMLElement
-      if (target.tagName === 'INPUT') return
+      if (target.closest('input, button, select, textarea')) return
+      if (e.repeat) { if (e.key === ' ') e.preventDefault(); return }
       this.keys.add(e.key.toLowerCase())
       if (e.key === ' ') e.preventDefault()
       this.onKeyDown?.(e.key.toLowerCase())

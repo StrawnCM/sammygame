@@ -1,15 +1,15 @@
 # Sammy’s Game · Mental Math Arcade
 
-Open **sammygame.html** in a desktop browser. It runs offline without an account, a server or an install. The campaign begins with Skull Shooter. Pick a round on the title screen to practice it independently. Press **P** or **Esc** to pause, resume or return to the title.
+Open **sammygame.html** in a desktop browser. It runs offline without an account, a server or an install. **Tap or hold Space to fire in every round.** The campaign begins with Skull Shooter. Pick a round on the title screen to practice it independently. Press **P** or **Esc** to pause, resume or return to the title.
 
 | Round | Controls | Goal |
 | --- | --- | --- |
-| 1 · Skull Shooter | Mouse | Click skulls and solve short problems to reload. |
-| 2 · Asteroid Dodge | WASD or arrows | Dodge the rocks, repair shields and fly through bonus gates. |
-| 3 · Neon Highway | Left/right, A/D or click | Dodge red cars and collect gold. When traffic clears, choose the answer lane before the countdown ends. Clear six gates. |
-| 4 · Ghost Maze | WASD or arrows | Eat the matching answer and escape the ghosts. |
-| 5 · Moon Hopper | Click a pad or move with left/right and launch with Space | Rescue six moonlings. Time the launch with the golden comet for extra coins. The landing has no time limit. |
-| 6 · Final Gauntlet | Type or click answers | Defeat three bosses. Consecutive correct answers increase damage. |
+| 1 · Skull Shooter | Aim with the mouse | Fire with Space or click skulls and solve short problems to reload. |
+| 2 · Asteroid Dodge | WASD or arrows | Dodge or blast rocks, repair shields and fly through bonus gates. |
+| 3 · Neon Highway | Left/right, A/D or click | Dodge or clear red cars with Space and collect gold. When traffic clears, choose the answer lane before the countdown ends. Clear six gates. |
+| 4 · Ghost Maze | WASD or arrows | Fire a pulse to briefly stun nearby ghosts. Eat the matching answer and escape the ghosts. |
+| 5 · Moon Hopper | Click a pad or move with left/right and launch with Enter | Rescue six moonlings. Time the launch with the golden comet for extra coins. The landing has no time limit. After rescues two and four, steer left or right and blast incoming meteors. |
+| 6 · Final Gauntlet | WASD or arrows to move, Space or click to fire | Dodge three different attack patterns. At half health, each boss stops and presents a question. Solve it to break the shield and get double power. A miss triggers a short dodge before retrying. |
 
 ## Grade 5 mental math
 

@@ -1,9 +1,7 @@
-// LEVEL 6 — THE FINAL GAUNTLET (turn-based boss battles, mixed review)
-// Three bosses. Every solved problem fires your mega-cannon; a streak of 3+
-// lands CRITICAL double damage. Miss twice and the boss strikes back.
-
+// Final Gauntlet • free movement, three attack patterns and math-powered shots.
+import { Pulses } from './pulses.ts'
 import { audio } from '../core/audio.ts'
-import { randInt } from '../core/rng.ts'
+import { clamp, randInt } from '../core/rng.ts'
 import { H, W } from '../core/stage.ts'
 import type { Level, LevelApi } from '../game.ts'
 import {
@@ -96,19 +94,19 @@ function drawEmperorBoss(ctx: CanvasRenderingContext2D, x: number, y: number, t:
 }
 
 const BOSSES: BossDef[] = [
-  { name: 'SKULL KING REBORN', hp: 5, color: '#f0f0f0', glow: '#00ff66', draw: drawSkullBoss },
-  { name: 'THE ROCK TITAN', hp: 6, color: '#7a5c40', glow: '#ffb347', draw: drawTitanBoss },
-  { name: 'GHOST EMPEROR', hp: 7, color: '#ff9df5', glow: '#ff44dd', draw: drawEmperorBoss },
+  { name: 'SKULL KING REBORN', hp: 12, color: '#f0f0f0', glow: '#00ff66', draw: drawSkullBoss },
+  { name: 'THE ROCK TITAN', hp: 16, color: '#7a5c40', glow: '#ffb347', draw: drawTitanBoss },
+  { name: 'GHOST EMPEROR', hp: 20, color: '#ff9df5', glow: '#ff44dd', draw: drawEmperorBoss },
 ]
 
-type Phase = 'enter' | 'ask' | 'playerFire' | 'bossFire' | 'bossDying' | 'victory'
+type Phase = 'enter' | 'fight' | 'charge' | 'bossDying' | 'victory'
+type Orb = { x: number, y: number, vx: number, vy: number, r: number }
 
 export class GauntletLevel implements Level {
   name = 'The Final Gauntlet'
   bias: Level['bias'] = ['word', 'orderops', 'frac']
   aim = false
-  intro = 'Solve to FIRE the mega-cannon!\nStreaks of 3+ hit for DOUBLE damage.'
-
+  intro = 'WASD or arrows to dodge • Hold Space to fire\nSolve to break each shield!'
   private api!: LevelApi
   private stars: Star[] = []
   private particles: Particle[] = []
@@ -118,133 +116,139 @@ export class GauntletLevel implements Level {
   private phaseTime = 0
   private time = 0
   private shake = 0
-  private laser: { from: [number, number]; to: [number, number]; color: string; ttl: number } | null = null
-  private askQueued = false
+  private ship = { x: 480, y: 500 }
+  private pulses = new Pulses()
+  private orbs: Orb[] = []
+  private invulnerable = 0
+  private volley = 0
+  private nextWave = 0
+  private shield = true
+  private charged = 0
+  private retry = 0
 
   init(api: LevelApi) {
     this.api = api
     this.stars = makeStars(110, H)
     this.updateProgress()
+    api.stage.onShoot = () => this.fire()
   }
-
-  private boss(): BossDef {
-    return BOSSES[this.bossIndex]
-  }
-
-  private updateProgress() {
-    this.api.setProgress(`Boss ${Math.min(this.bossIndex + 1, 3)}/3`)
-  }
-
-  private bossPos(): [number, number] {
-    const x = W / 2 + Math.sin(this.time * 0.9) * 60
-    const y = 190 + Math.sin(this.time * 1.7) * 16
-    return [x, y]
-  }
-
-  private async askRound() {
-    if (this.askQueued) return
-    this.askQueued = true
-    const problem = this.api.engine.next(5, this.bias)
-    const result = await this.api.ask(problem, `${this.boss().name} — FIRE WHEN READY`)
-    this.askQueued = false
-    if (result.correct) {
-      const critical = this.api.streak() >= 3
-      const damage = critical ? 2 : 1
-      this.laser = {
-        from: [W / 2, H - 60],
-        to: this.bossPos(),
-        color: critical ? '#ffdd33' : '#00ff66',
-        ttl: 0.45,
-      }
-      audio.play('shoot')
-      this.bossHp -= damage
-      this.shake = critical ? 0.5 : 0.3
-      if (critical) this.api.toast('CRITICAL HIT! Double damage!')
-      const [bx, by] = this.bossPos()
-      burst(this.particles, bx, by, this.boss().glow, critical ? 34 : 18, 240)
-      audio.play('explode')
-      if (this.bossHp <= 0) {
-        this.setPhase('bossDying')
-        this.api.addScore(250)
-      } else {
-        this.setPhase('playerFire')
-      }
-    } else {
-      this.setPhase('bossFire')
+  dispose() { this.api.stage.onShoot = null }
+  fire() {
+    if (this.phase === 'fight' || this.phase === 'enter') {
+      this.pulses.fire(this.ship.x, this.ship.y - 27, this.charged > 0 ? 2 : 1)
     }
   }
-
+  private boss() { return BOSSES[this.bossIndex] }
+  private updateProgress() {
+    this.api.setProgress(`Boss ${this.bossIndex + 1}/3`)
+  }
+  private bossPos(): [number, number] {
+    return [480 + Math.sin(this.time * (.75 + .17 * this.bossIndex)) * (184 + this.bossIndex * 33), 165 + Math.sin(this.time * 1.7) * 27]
+  }
+  private async charge() {
+    this.setPhase('charge')
+    this.pulses.clear()
+    this.orbs = []
+    const result = await this.api.ask(this.api.engine.next(5, this.bias), 'BREAK THE SHIELD')
+    this.shield = !result.correct
+    this.retry = result.correct ? 0 : 3
+    this.charged = result.correct ? (this.api.streak() >= 3 ? 7 : 4) : 0
+    this.nextWave = .8
+    this.invulnerable = 1
+    this.setPhase('fight')
+    this.api.toast(result.correct ? 'Shield down! Double power!' : 'Shield still up • dodge until retry', 1350)
+  }
   private setPhase(phase: Phase) {
     this.phase = phase
     this.phaseTime = 0
   }
-
+  private attack(bx: number, by: number) {
+    const speed = 172 + this.bossIndex * 33
+    const aim = Math.atan2(this.ship.x - bx, this.ship.y - (by + 42))
+    const spawn = (x: number, angle: number, r: number) => {
+      this.orbs.push({ x, y: by + 42, vx: Math.sin(angle) * speed, vy: Math.cos(angle) * speed, r })
+    }
+    this.volley++
+    if (this.bossIndex === 0) {
+      // Aimed three-way fans leave wide gaps after the first few frames.
+      for (const angle of [-.44, 0, .44]) spawn(bx, aim + angle, 10)
+    } else if (this.bossIndex === 1 && this.volley % 2) {
+      // A falling rock curtain, with one wide opening.
+      const gap = randInt(1, 8)
+      for (let i = 0; i < 10; i++)if (i !== gap) spawn(48 + i * 96, 0, 19)
+    } else {
+      const center = this.volley % 2 ? Math.sin(this.volley) * .42 : aim
+      for (let i = -2; i <= 2; i++)spawn(bx, clamp(center + i * .35, -1.28, 1.28), 11)
+    }
+    this.nextWave = [1.42, 1.16, .86][this.bossIndex]
+  }
   update(dt: number) {
-    this.time += dt
-    this.phaseTime += dt
+    const a = this.api, s = a.stage, scaled = dt * a.speed()
+    this.time += scaled; this.phaseTime += dt
     this.shake = Math.max(0, this.shake - dt)
-    if (this.laser) {
-      this.laser.ttl -= dt
-      if (this.laser.ttl <= 0) this.laser = null
-    }
-    for (const star of this.stars) {
-      star.y += 24 * star.z * dt
-      if (star.y > H) {
-        star.y = 0
-        star.x = Math.random() * W
-      }
-    }
+    this.invulnerable = Math.max(0, this.invulnerable - dt)
+    this.charged = Math.max(0, this.charged - dt)
+    for (const star of this.stars) star.y = (star.y + 32 * star.z * dt) % H
     this.particles = stepParticles(this.particles, dt)
-
-    switch (this.phase) {
-      case 'enter':
-        if (this.phaseTime > 1.6) {
-          audio.play('boss')
-          this.api.banner(`⚔️ ${this.boss().name} ⚔️`, 1800)
-          this.setPhase('ask')
-        }
-        break
-      case 'ask':
-        if (this.phaseTime > 0.9) void this.askRound()
-        break
-      case 'playerFire':
-        if (this.phaseTime > 1.1) this.setPhase('ask')
-        break
-      case 'bossFire':
-        if (this.phaseTime > 0.7 && this.phaseTime - dt <= 0.7) {
-          const [bx, by] = this.bossPos()
-          this.laser = { from: [bx, by], to: [W / 2, H - 60], color: '#ff4455', ttl: 0.5 }
-          this.shake = 0.6
-          audio.play('explode')
-          this.api.damage(25)
-          burst(this.particles, W / 2, H - 70, '#ff4455', 22, 200)
-        }
-        if (this.phaseTime > 1.8) this.setPhase('ask')
-        break
-      case 'bossDying':
-        if (this.phaseTime > 0.2 && Math.random() < dt * 14) {
-          const [bx, by] = this.bossPos()
-          burst(this.particles, bx + randInt(-60, 60), by + randInt(-50, 50), this.boss().glow, 10, 180)
-        }
-        if (this.phaseTime > 1.6) {
-          this.bossIndex++
-          if (this.bossIndex >= BOSSES.length) {
-            this.setPhase('victory')
-            audio.play('win')
-            this.api.banner('THE GALAXY IS SAVED!', 2000)
-            setTimeout(() => this.api.complete(), 1600)
-          } else {
-            this.bossHp = this.boss().hp
-            this.api.heal(30)
-            this.api.toast('+30 health for the next battle!')
-            this.updateProgress()
-            this.setPhase('enter')
-          }
-        }
-        break
-      case 'victory':
-        break
+    if (this.phase === 'victory') {
+      if (this.phaseTime >= 1.4) a.complete()
+      return
     }
+    const [bx, by] = this.bossPos()
+    if (this.phase === 'bossDying') {
+      if (Math.random() < dt * 14) burst(this.particles, bx + randInt(-55, 55), by + randInt(-45, 45), this.boss().glow, 10)
+      if (this.phaseTime > 1.35) {
+        this.bossIndex++
+        if (this.bossIndex === BOSSES.length) {
+          this.setPhase('victory'); audio.play('win'); return
+        }
+        this.bossHp = this.boss().hp
+        this.shield = true; this.charged = 0; this.volley = 0; this.retry = 0
+        a.heal(30); this.updateProgress(); this.setPhase('enter')
+      }
+      return
+    }
+    if (this.phase === 'charge') return
+    const dx = Number(s.right()) - Number(s.left()), dy = Number(s.down()) - Number(s.up())
+    const step = 360 * dt / Math.max(1, Math.hypot(dx, dy))
+    this.ship.x = clamp(this.ship.x + dx * step, 36, 924)
+    this.ship.y = clamp(this.ship.y + dy * step, 302, 543)
+    this.pulses.step(dt)
+    if (this.phase === 'enter') {
+      if (this.phaseTime < (this.bossIndex === 0 ? 2.9 : 1.3)) return
+      audio.play('boss'); this.nextWave = .5; this.setPhase('fight')
+    }
+    this.nextWave -= scaled
+    if (this.nextWave <= 0) this.attack(bx, by)
+    this.retry = Math.max(0, this.retry - dt)
+    const floor = this.shield ? this.boss().hp / 2 : 0
+    const hit = this.pulses.hit(bx, by, 55)
+    if (hit) {
+      if (this.bossHp > floor) {
+        this.bossHp = Math.max(floor, this.bossHp - hit)
+        a.addScore(15); audio.play('hit'); this.shake = .17
+      }
+      burst(this.particles, bx, by + 32, this.boss().glow, 14, 160)
+    }
+    if (this.bossHp <= 0) {
+      this.setPhase('bossDying'); a.addScore(250); a.addCoins(8)
+      this.orbs = []; this.pulses.clear(); audio.play('explode')
+      burst(this.particles, bx, by, this.boss().glow, 60, 290); return
+    }
+    if (this.shield && this.bossHp <= floor && this.retry === 0) { void this.charge(); return }
+    this.orbs = this.orbs.filter(o => {
+      o.x += o.vx * scaled; o.y += o.vy * scaled
+      if (o.x < -25 || o.x > 985 || o.y > 625) return false
+      if (Math.hypot(o.x - this.ship.x, o.y - this.ship.y) < o.r + 15) {
+        if (!this.invulnerable) {
+          this.invulnerable = 1.15; this.shake = .6
+          burst(this.particles, this.ship.x, this.ship.y, '#ff5778', 18)
+          a.damage(14 + this.bossIndex * 2)
+        }
+        return false
+      }
+      return true
+    })
   }
 
   draw() {
@@ -288,10 +292,31 @@ export class GauntletLevel implements Level {
       drawGlowText(ctx, this.boss().name, W / 2, 32, 15, this.boss().glow)
     }
 
+    if (this.phase === 'fight' || this.phase === 'enter') {
+      const [x, y] = this.bossPos()
+      if (this.shield) {
+        ctx.strokeStyle = this.retry ? '#ff4766' : '#6ea7ff'; ctx.lineWidth = 3
+        ctx.beginPath(); ctx.arc(x, y, 77, this.time, this.time + Math.PI * 1.65); ctx.stroke()
+        ctx.fillStyle = '#fff'; ctx.fillRect(479, 37, 2, 16)
+      }
+      if (this.phase === 'fight' && this.nextWave < .36) {
+        drawGlowText(ctx, '!', x, y + 88, 26, '#ff7755')
+      }
+      this.pulses.draw(ctx)
+      ctx.save()
+      for (const o of this.orbs) {
+        ctx.shadowBlur = 12; ctx.shadowColor = '#ff245e'; ctx.fillStyle = '#ff3157'
+        ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2); ctx.fill()
+        ctx.fillStyle = '#ffedaf'; ctx.beginPath(); ctx.arc(o.x, o.y, o.r * .52, 0, Math.PI * 2); ctx.fill()
+      }
+      ctx.restore()
+      const status = this.retry ? `DODGE  •  RETRY IN ${Math.ceil(this.retry)}` : this.charged ? `DOUBLE POWER  •  ${Math.ceil(this.charged)}s` : 'WASD / ARROWS  •  HOLD SPACE TO FIRE'
+      drawGlowText(ctx, status, 480, 589, 15, this.charged ? '#ffe18a' : '#84f8ff')
+    }
     // player cannon
-    const cx = W / 2
-    const cy = H - 52
+    const { x: cx, y: cy } = this.ship
     ctx.save()
+    if (this.invulnerable > 0 && Math.sin(this.time * 30) > 0) ctx.globalAlpha = .35
     ctx.shadowColor = '#7afcff'
     ctx.shadowBlur = 16
     ctx.fillStyle = '#aef'
@@ -306,7 +331,7 @@ export class GauntletLevel implements Level {
     ctx.lineTo(cx - 20, cy - 4)
     ctx.closePath()
     ctx.fill()
-    if (this.api.streak() >= 3) {
+    if (this.charged > 0) {
       ctx.fillStyle = '#ffdd33'
       ctx.shadowColor = '#ffdd33'
       ctx.beginPath()
@@ -314,25 +339,6 @@ export class GauntletLevel implements Level {
       ctx.fill()
     }
     ctx.restore()
-    if (this.api.streak() >= 3) {
-      drawGlowText(ctx, 'CRIT READY', cx, cy + 44, 12, '#ffdd33')
-    }
-
-    // laser
-    if (this.laser) {
-      ctx.save()
-      ctx.globalAlpha = Math.min(1, this.laser.ttl * 3)
-      ctx.strokeStyle = this.laser.color
-      ctx.shadowColor = this.laser.color
-      ctx.shadowBlur = 18
-      ctx.lineWidth = 6
-      ctx.beginPath()
-      ctx.moveTo(this.laser.from[0], this.laser.from[1])
-      ctx.lineTo(this.laser.to[0], this.laser.to[1])
-      ctx.stroke()
-      ctx.restore()
-    }
-
     drawParticles(ctx, this.particles)
 
     if (this.phase === 'victory') {

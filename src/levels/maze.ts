@@ -97,11 +97,26 @@ export class MazeLevel implements Level {
   name = 'Ghost Maze'
   bias: Level['bias'] = ['mult', 'div']
   aim = false
-  intro = 'WASD to run.\nEat the pellet with the RIGHT answer!'
+  intro = 'WASD to run. Space pulses stun nearby ghosts.\nEat the pellet with the RIGHT answer!'
 
   private api!: LevelApi
   private player: Walker = { cx: 7, cy: 7, tx: 7, ty: 7, t: 0, dir: [0, 0] }
   private ghosts: Walker[] = []
+  private pulse: { x: number, y: number, age: number } | null = null
+  private frozen = new Map<Walker, number>()
+  fire() {
+    if (this.done) return
+    const p = px(this.player)
+    this.pulse = { ...p, age: 0 }
+    audio.play('shoot')
+    for (const g of this.ghosts) {
+      const q = px(g)
+      if (Math.hypot(q.x - p.x, q.y - p.y) < 115 && !this.frozen.has(g)) {
+        this.frozen.set(g, this.time)
+        burst(this.particles, q.x, q.y, '#55eaff', 8, 60)
+      }
+    }
+  }
   private wanted: [number, number] = [0, 0]
   private pellets: Pellet[] = []
   private problem: Problem | null = null
@@ -125,13 +140,14 @@ export class MazeLevel implements Level {
     this.player = {
       cx: PLAYER_START[0], cy: PLAYER_START[1], tx: PLAYER_START[0], ty: PLAYER_START[1], t: 0, dir: [0, 0],
     }
+    this.frozen.clear()
     this.wanted = [0, 0]
     this.ghosts = GHOST_STARTS.slice(0, this.bossMode ? 1 : 2).map(([cx, cy]) => ({
       cx, cy, tx: cx, ty: cy, t: 0, dir: [0, 0],
     }))
     if (this.bossMode) {
       const king: Walker & { king?: boolean } = { cx: 7, cy: 3, tx: 7, ty: 3, t: 0, dir: [0, 0] }
-      ;(king as { king?: boolean }).king = true
+        ; (king as { king?: boolean }).king = true
       this.ghosts.push(king)
     }
   }
@@ -215,6 +231,7 @@ export class MazeLevel implements Level {
   update(dt: number) {
     if (this.done) return
     this.time += dt
+    if (this.pulse) this.pulse.age += dt
     this.frenzy = Math.max(0, this.frenzy - dt)
     const speed = this.api.speed()
 
@@ -237,6 +254,9 @@ export class MazeLevel implements Level {
     const repellent = this.api.hasPerk('repellent') ? 0.75 : 1
     for (const ghost of this.ghosts) {
       const king = (ghost as { king?: boolean }).king === true
+      const age = this.time - (this.frozen.get(ghost) ?? -10)
+      if (age < .85) continue
+      if (age > 3) this.frozen.delete(ghost)
       const gspeed = ghostBase * repellent * speed * (king ? 1.12 : 1)
       this.stepWalker(ghost, gspeed, dt, () => {
         if (Math.random() < 0.22) {
@@ -367,9 +387,17 @@ export class MazeLevel implements Level {
     for (const ghost of this.ghosts) {
       const king = (ghost as { king?: boolean }).king === true
       const gp = px(ghost)
+      ctx.save()
+      if (this.time - (this.frozen.get(ghost) ?? -10) < .85) ctx.globalAlpha = .32
       this.drawGhost(ctx, gp.x, gp.y, king)
+      ctx.restore()
     }
 
+    if (this.pulse && this.pulse.age < .24) {
+      const { x, y, age } = this.pulse
+      ctx.save(); ctx.strokeStyle = '#78fbff'; ctx.globalAlpha = 1 - age / .24; ctx.lineWidth = 4
+      ctx.beginPath(); ctx.arc(x, y, 115 * age / .24, 0, Math.PI * 2); ctx.stroke(); ctx.restore()
+    }
     drawParticles(ctx, this.particles)
   }
 

@@ -31,6 +31,7 @@ export interface LevelApi {
 export interface Level {
   name: string
   bias: PackId[]
+  fire(): void
   aim: boolean // crosshair cursor?
   intro: string
   init(api: LevelApi): void
@@ -65,6 +66,7 @@ export class Game {
   private run: RunState = this.freshRun()
   private phase: GamePhase = 'title'
   private lastTime = 0
+  private cooldown = 0
   private completing = false
   private single = false
 
@@ -120,8 +122,13 @@ export class Game {
 
     const devMode = new URLSearchParams(location.search).has('dev')
     this.stage.onKeyDown = (key) => {
+      if (key === ' ' && this.phase === 'playing' && !this.prompt.isOpen && !this.completing && this.level) {
+        this.level.fire()
+        this.cooldown = .24
+      }
       if (key === 'p' || key === 'escape') {
         if (this.phase === 'playing' && !this.completing && !this.prompt.isOpen) {
+          this.stage.keys.clear()
           this.phase = 'paused'
           this.screens.showPause()
         } else if (this.phase === 'paused') {
@@ -220,7 +227,9 @@ export class Game {
   }
 
   private async ask(problem: Problem, title: string): Promise<AskResult> {
+    this.stage.keys.clear()
     const result = await this.prompt.ask(problem, title)
+    this.stage.keys.clear()
     this.engine.recordResult(problem, result.correct && result.firstTry)
     if (result.correct) {
       this.run.score += result.firstTry ? 25 : 10
@@ -402,7 +411,12 @@ export class Game {
     this.lastTime = timestamp
     if (this.level) {
       if (this.phase === 'playing' && !this.completing && !this.prompt.isOpen) {
-        this.level.update(dt)
+        this.cooldown -= dt
+        if (this.stage.keys.has(' ') && this.cooldown <= 0) {
+          this.level.fire()
+          this.cooldown = .24
+        }
+        if (!this.prompt.isOpen) this.level.update(dt)
       }
       this.level?.draw()
     } else {

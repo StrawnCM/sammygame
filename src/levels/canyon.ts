@@ -56,7 +56,7 @@ export class CanyonLevel implements Level {
   name = 'Skull Shooter'
   bias: Level['bias'] = ['mult', 'div']
   aim = true
-  intro = 'Click to shoot the skulls!\nEmpty blaster? Solve to reload.'
+  intro = 'Aim with the mouse. Space or click to fire!\nEmpty blaster? Solve to reload.'
 
   private api!: LevelApi
   private skulls: Skull[] = []
@@ -79,6 +79,11 @@ export class CanyonLevel implements Level {
 
   dispose() {
     this.api.stage.onShoot = null
+  }
+
+  fire() {
+    const { x, y } = this.api.stage.pointer
+    this.shoot(x, y)
   }
 
   private shoot(x: number, y: number) {

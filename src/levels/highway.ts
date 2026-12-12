@@ -32,6 +32,21 @@ export class HighwayLevel implements Level {
   private phase: 'race' | 'gate' | 'result' | 'done' = 'race'
   private spawn = 1
   private shield = 0
+  private flash = 0
+  private firedLane = 1
+  fire() {
+    if (this.phase === 'done') return
+    this.flash = .14
+    this.firedLane = this.lane
+    audio.play('shoot')
+    const car = this.cars.find(c => !c.coin && c.lane === this.lane)
+    if (car) {
+      this.cars.splice(this.cars.indexOf(car), 1)
+      const t = car.depth ** 1.6
+      burst(this.particles, this.at(car.lane, t), horizon + 320 * t, pink)
+      this.api.addScore(10)
+    }
+  }
 
   init(api: LevelApi) {
     this.api = api
@@ -48,6 +63,7 @@ export class HighwayLevel implements Level {
   update(dt: number) {
     if (this.phase === 'done') return
     const a = this.api, s = a.stage
+    this.flash -= dt
     this.clock += dt
     const dir = Number(s.right()) - Number(s.left())
     this.held -= dt
@@ -188,6 +204,14 @@ export class HighwayLevel implements Level {
         drawGlowText(c, '$', x, y + 5, 12 + 6 * t, '#8a4704')
       }
     }
+    if (this.flash > 0) {
+      c.save()
+      c.strokeStyle = cyan; c.shadowBlur = 10; c.shadowColor = cyan; c.lineWidth = 4
+      c.globalAlpha = this.flash / .14; c.beginPath()
+      c.moveTo(this.at(this.pos, 1), 477)
+      for (let i = 18; i >= 0; i--)c.lineTo(this.at(this.firedLane, i / 20), horizon + 320 * i / 20)
+      c.stroke(); c.restore()
+    }
     if (this.phase === 'gate') {
       const t = this.time / 5.5
       const y = 259 + 197 * t ** 2
@@ -205,6 +229,6 @@ export class HighwayLevel implements Level {
     const label = this.phase === 'gate' ? this.problem!.prompt : this.phase === 'race' ? (this.boost > 0 ? 'TURBO  ✦  COLLECT GOLD' : 'DODGE RED • COLLECT GOLD') : this.feedback
     c.fillStyle = '#070a22ed'; c.fillRect(280, 23, 400, 64)
     drawGlowText(c, label, 480, 64, Math.min(26, 585 / label.length), this.phase === 'result' && !this.right ? gold : cyan)
-    drawGlowText(c, '←  STEER  →     •     PICK YOUR LANE', 480, 584, 15, '#d2edff')
+    drawGlowText(c, '←  STEER  →     •     SPACE TO FIRE', 480, 584, 15, '#d2edff')
   }
 }

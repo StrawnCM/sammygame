@@ -45,6 +45,11 @@ describe('arcade rounds', () => {
       f.stage.onShoot!(x, 409)
       f.stage.onShoot!(90, 409)
       step(level, 2)
+      if (i === 1 || i === 3) {
+        const before = f.recordAim.mock.calls.length
+        for (let k = 0; k < 40; k++) { level.fire(); step(level, .2) }
+        expect(f.recordAim.mock.calls.length).toBe(before)
+      }
     }
     expect(f.complete).toHaveBeenCalledTimes(1)
     expect(f.recordAim.mock.calls.map(a => a[1])).toEqual([false, true, true, true, true, true])
