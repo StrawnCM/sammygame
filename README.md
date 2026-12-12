@@ -1,13 +1,39 @@
-# sammygame
-Sammy's math game
+# Sammy’s Game · Mental Math Arcade
 
-## Controls
+Open **sammygame.html** in a desktop browser. It runs offline without an account, a server or an install. The campaign begins with Skull Shooter. Pick a round on the title screen to practice it independently. Press **P** or **Esc** to pause, resume or return to the title.
 
-- Arrow keys or A/D: move ship
-- Space: shoot
-- P: pause/resume game
+| Round | Controls | Goal |
+| --- | --- | --- |
+| 1 · Skull Shooter | Mouse | Click skulls and solve short problems to reload. |
+| 2 · Asteroid Dodge | WASD or arrows | Dodge the rocks, repair shields and fly through bonus gates. |
+| 3 · Neon Highway | Left/right, A/D or click | Dodge red cars and collect gold. When traffic clears, choose the answer lane before the countdown ends. Clear six gates. |
+| 4 · Ghost Maze | WASD or arrows | Eat the matching answer and escape the ghosts. |
+| 5 · Moon Hopper | Click a pad or move with left/right and launch with Space | Rescue six moonlings. Time the launch with the golden comet for extra coins. The landing has no time limit. |
+| 6 · Final Gauntlet | Type or click answers | Defeat three bosses. Consecutive correct answers increase damage. |
 
-## Gameplay
+## Grade 5 mental math
 
-- Start with three lives represented by hearts.
-- When health hits zero, you lose a heart; losing all hearts ends the game.
+The skill packs cover tables through 12, exact inverse division, fraction and decimal comparisons, parts of small sets, place value, rounding, short expressions and one-step stories. The difficulty setting changes the range while keeping calculation sizes small. Ghost Maze prioritizes fast recall when table facts are enabled.
+
+Use Grown-Ups to choose topics, speed, sound and difficulty. Progress is saved in this browser. A local file and a hosted site may have separate saves. The game uses the existing V3 storage key for compatibility.
+
+## Development
+
+Use Node 22.12 or newer. From the project root run:
+
+```sh
+npm ci
+npm run dev
+npm test
+npm run build
+```
+
+Edit the TypeScript in **src/**. The production build refreshes the standalone **sammygame.html** in the project root. Commit that file alongside the source. The generated **dist/index.html** contains the same game.
+
+- **src/main.ts** defines the campaign order.
+- **src/game.ts** manages rounds, score, saves and transitions.
+- **src/levels/** contains the playable rounds and their tests.
+- **src/math/** contains question generators, grading and tests.
+- **src/core/** and **src/ui/** handle input, sound, persistence, screens and prompts.
+
+For static hosting, publish only **sammygame.html**. No deployment runs from the game itself. The optional local Archive folder is excluded from version control.

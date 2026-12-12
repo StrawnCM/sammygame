@@ -1,0 +1,18 @@
+{
+  "name": "sammys-game",
+  "private": true,
+  "version": "4.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node -e \"require('node:fs').copyFileSync('dist/index.html','sammygame.html')\"",
+    "preview": "vite preview",
+    "test": "vitest run --dir src"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3",
+    "vite": "^8.0.1",
+    "vite-plugin-singlefile": "^2.0.3",
+    "vitest": "^4.0.8"
+  }
+}
